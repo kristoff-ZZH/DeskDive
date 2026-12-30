@@ -25,6 +25,80 @@ fn io_error(error: io::Error) -> RecordingError {
     RecordingError::new(code, error.to_string())
 }
 
+#[derive(Default, serde::Serialize)]
+pub struct RecordingStorage {
+    pub recording_count: u64,
+    pub total_bytes: u64,
+}
+
+pub fn storage_usage(settings: &RecordingSettings) -> io::Result<RecordingStorage> {
+    let dir = settings
+        .resolved_dir()
+        .ok_or_else(|| io::Error::other("No recording directory configured"))?;
+    let mut usage = RecordingStorage::default();
+    if crate::private_fs::reject_link(&dir)?.is_none() {
+        return Ok(usage);
+    }
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        if !entry.file_name().to_str().is_some_and(is_recording_name) {
+            continue;
+        }
+        let metadata = entry.metadata()?;
+        if metadata.is_file() {
+            usage.recording_count += 1;
+            usage.total_bytes = usage.total_bytes.saturating_add(metadata.len());
+        }
+    }
+    Ok(usage)
+}
+
+fn is_recording_name(name: &str) -> bool {
+    let Some(stem) = name
+        .strip_prefix("deskdive-")
+        .and_then(|s| s.strip_suffix(".mp4"))
+    else {
+        return false;
+    };
+    let Some((date, rest)) = stem.split_once('-') else {
+        return false;
+    };
+    let time = match rest.split_once('-') {
+        None => rest,
+        Some((time, suffix))
+            if !suffix.starts_with(['+', '0']) && suffix.parse::<u32>().is_ok_and(|n| n >= 2) =>
+        {
+            time
+        }
+        _ => return false,
+    };
+    if date.len() != 8
+        || time.len() != 6
+        || !date.bytes().chain(time.bytes()).all(|b| b.is_ascii_digit())
+    {
+        return false;
+    }
+    let year = date[..4].parse::<u64>().unwrap();
+    let month = &date[4..6];
+    let day = date[6..].parse::<u8>().unwrap();
+    let last = match month {
+        "02" if leap_year(year) => 29,
+        "02" => 28,
+        "04" | "06" | "09" | "11" => 30,
+        "01" | "03" | "05" | "07" | "08" | "10" | "12" => 31,
+        _ => return false,
+    };
+    year >= 1970
+        && (1..=last).contains(&day)
+        && &time[..2] < "24"
+        && &time[2..4] < "60"
+        && &time[4..] < "60"
+}
+
+fn leap_year(year: u64) -> bool {
+    year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))
+}
+
 fn timestamp(time: SystemTime) -> String {
     let secs = time
         .duration_since(UNIX_EPOCH)
@@ -33,7 +107,7 @@ fn timestamp(time: SystemTime) -> String {
     let mut days = secs / 86_400;
     let mut year = 1970;
     let february = loop {
-        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let leap = leap_year(year);
         let length = if leap { 366 } else { 365 };
         if days < length {
             break if leap { 29 } else { 28 };

@@ -426,10 +426,13 @@ msg_keys! {
     UsageFramesSkipped,
     UsageBytesAvoided,
     UsageDecisionsSaved,
-    // v0.4.x Recording controls & status (17)
+    // v0.4.x Recording controls & status (20)
     RecRow,
     RecStart,
     RecStop,
+    RecStorage,
+    RecCount,
+    RecBytes,
     RecActive,
     RecOff,
     RecUnavailable,
@@ -659,7 +662,7 @@ mod tests {
     #[test]
     fn all_keys_have_clean_translations_and_ascii_fallbacks() {
         assert_eq!(Locale::ALL.len(), 9);
-        assert_eq!(MsgKey::ALL.len(), 453);
+        assert_eq!(MsgKey::ALL.len(), 456);
         for &key in MsgKey::ALL {
             let expected_slots = slots(I18nCatalog::new(Locale::En).text(key));
             for locale in Locale::ALL {

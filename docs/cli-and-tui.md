@@ -29,7 +29,7 @@ Most commands accept `--json` for machine-readable output (always English), plus
 | Group | Commands | Purpose |
 | --- | --- | --- |
 | **Console & interactive** | `deskdive ui`<br>`deskdive run [--prompt TEXT] [--text-only] [--headless] [--task-kind KIND] [--dev] [--transcript]` | Open the terminal console or start a direct voice/text session. `--dev` writes redacted model diagnostics to `stderr`. Both diagnostic flags require a standalone session and conflict with `--json`. |
-| **Daemon, session & recording** | `deskdive daemon start\|stop\|status\|run\|logs`<br>`deskdive session status\|pause\|resume\|stop\|reset`<br>`deskdive record start\|status\|stop` | Manage the single-writer background service, read bounded rotated operational logs (`daemon logs`), inspect or control the live session (including `confirmation_unavailable`, `hold`, `frame_tap`, `hud_visible`, and `error_pause` fields), or toggle default-off local screen recording. |
+| **Daemon, session & recording** | `deskdive daemon start\|stop\|status\|run\|logs`<br>`deskdive session status\|pause\|resume\|stop\|reset`<br>`deskdive record start\|status\|stop\|storage` | Manage the single-writer background service, read bounded rotated operational logs (`daemon logs`), inspect or control the live session (including `confirmation_unavailable`, `hold`, `frame_tap`, `hud_visible`, and `error_pause` fields), toggle default-off local screen recording, or check storage. |
 | **Events** | `deskdive events --jsonl [--after N]` | Read a one-shot cursor batch of Schema `1` read-only `SessionFact` JSON lines from the daemon ring buffer after sequence `N` (requires `[session_events] enabled = true`). |
 | **Config & models** | `deskdive config show\|migrate`<br>`deskdive provider list\|add\|edit\|remove\|route\|test`<br>`deskdive credential list\|set\|remove` | Inspect/migrate `deskdive.toml`, wire named providers to roles, test reachability without leaking secrets, and store keys privately via stdin. |
 | **Host integration & MCP** | `deskdive connect <claude-code\|codex\|opencode\|cursor\|antigravity\|github-copilot>`<br>`deskdive disconnect <host>`<br>`deskdive mcp [--headless] [--print-config]` | Register or remove DeskDive in coding agent configs, or serve the 6 desktop tools over JSON-RPC stdio. For DeepSeek Harness, use the [manual DSH recipes](#dsh-official-manual-recipes). |
@@ -38,6 +38,12 @@ Most commands accept `--json` for machine-readable output (always English), plus
 | **Records & benchmarks** | `deskdive usage [--days N]`<br>`deskdive history [--days N]`<br>`deskdive bench --output <DIR> [--gui]`<br>`deskdive register [--overwrite]` | Summarize token usage and cost, list recorded runs, benchmark capture/models, or register KWin Wayland desktop authorization. |
 
 For management commands with `--json`, invalid arguments produce a single English error object on stdout and exit code `2`. The error omits argument values. Help and version requests still exit with code `0`. MCP reserves stdout for JSON-RPC. Invalid MCP arguments send a redacted diagnostic to stderr even when an invalid global option precedes `mcp`.
+
+### Recording storage
+
+Run `deskdive record storage` to check saved recordings without starting the daemon. Add `--json` for `recording_count` and `total_bytes`. A missing directory reports zero for both.
+
+The command counts regular files in the configured recording directory named `deskdive-YYYYMMDD-HHMMSS.mp4`, including collision suffixes such as `-2.mp4`. It skips links and unfinished recordings. The `max_disk_mb` limit still counts all regular files in that directory, so it can include more bytes.
 
 ### Choosing a task kind
 

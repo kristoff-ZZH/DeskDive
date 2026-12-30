@@ -68,7 +68,7 @@ fn help_describes_all_four_commands_and_their_options() {
         ),
         (
             vec!["record", "--help"],
-            vec!["start", "stop", "status", "--json"],
+            vec!["start", "stop", "status", "storage", "--json"],
         ),
         (
             vec!["bench", "--help"],
@@ -3478,6 +3478,89 @@ async fn attached_run_rejects_standalone_diagnostics_after_read_only_status() {
         assert!(!stderr.contains("[dev]"));
         assert!(output.stdout.is_empty());
     }
+}
+
+#[test]
+fn record_storage_reports_completed_movies_offline_without_creating_directories() {
+    use deskdive::recording::storage::RecordingFile;
+    use std::{fs, time::UNIX_EPOCH};
+
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("movies");
+    let config = home.path().join("test.toml");
+    let settings = deskdive::config::RecordingSettings {
+        output_dir: Some(dir.display().to_string()),
+        ..Default::default()
+    };
+    fs::write(
+        &config,
+        format!(
+            "version=1\n[recording]\n{}",
+            toml::to_string(&settings).unwrap()
+        ),
+    )
+    .unwrap();
+    let command = || {
+        let mut cmd = Command::new(BIN);
+        cmd.env("HOME", home.path())
+            .env("USERPROFILE", home.path())
+            .args(["record", "storage", "--locale", "zh-CN", "--config"])
+            .arg(&config);
+        cmd
+    };
+    let report = |code| {
+        let mut cmd = command();
+        cmd.arg("--json");
+        json_result(cmd, code)
+    };
+    assert_eq!(
+        report(0),
+        serde_json::json!({"recording_count":0, "total_bytes":0})
+    );
+    assert!(!dir.exists());
+
+    fs::write(&dir, "not a directory").unwrap();
+    assert_eq!(report(1)["error"], "runtime");
+    fs::remove_file(&dir).unwrap();
+
+    for movie in ["first", "second"] {
+        let file = RecordingFile::prepare(&settings, UNIX_EPOCH).unwrap();
+        fs::write(file.temp_path(), movie).unwrap();
+        file.finalize().unwrap();
+    }
+    for name in [
+        "holiday.mp4",
+        ".deskdive-19700101-000000-7.part.mp4",
+        "deskdive-19700101-000000-1.mp4",
+        "deskdive-19700101-000000-02.mp4",
+        "deskdive-19700101-000000-copy.mp4",
+        "deskdive-19700229-000000.mp4",
+        "deskdive-19700101-240000.mp4",
+    ] {
+        fs::write(dir.join(name), "other").unwrap();
+    }
+    fs::create_dir(dir.join("deskdive-19700101-000001.mp4")).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(
+        dir.join("holiday.mp4"),
+        dir.join("deskdive-19700101-000002.mp4"),
+    )
+    .unwrap();
+    assert_eq!(
+        report(0),
+        serde_json::json!({"recording_count":2, "total_bytes":11})
+    );
+    let output = command().output().unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        text.contains("录屏数量") && text.contains("总字节数"),
+        "{text}"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("deskdive-19700101-000000.mp4")).unwrap(),
+        "first"
+    );
 }
 
 #[cfg(unix)]

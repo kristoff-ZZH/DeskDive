@@ -218,7 +218,9 @@ pub async fn dispatch_management(
         }
         Command::Stop => ipc_management_output(ipc.request(IpcRequest::Stop).await)?,
         Command::Session(action) => ipc_management_output(dispatch_session(ipc, action).await)?,
-        Command::Record { action } => ipc_management_output(dispatch_record(ipc, action).await)?,
+        Command::Record {
+            action: RecordAction::Live(action),
+        } => ipc_management_output(dispatch_record(ipc, action).await)?,
         Command::Usage { days } => {
             to_value(dispatch_usage(ledger, days).map_err(|_| ExitStatusCode::Runtime)?)?
         }

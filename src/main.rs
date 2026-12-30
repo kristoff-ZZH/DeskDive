@@ -8,8 +8,8 @@ use deskdive::cli::{StartupCode, StartupFailure, StartupStage};
 use deskdive::{
     audio, bench,
     cli::{
-        Cli, Command, DaemonCommand, DaemonProcess, ExitStatusCode, ManagementError, TaskOptions,
-        bare_command, dispatch_config, dispatch_credentials, dispatch_management,
+        Cli, Command, DaemonCommand, DaemonProcess, ExitStatusCode, ManagementError, RecordAction,
+        TaskOptions, bare_command, dispatch_config, dispatch_credentials, dispatch_management,
         dispatch_provider, dispatch_record, dispatch_session, ipc_error_exit,
         ipc_management_output, ipc_permission_denied_error, machine_error, print_result_localized,
     },
@@ -1116,6 +1116,14 @@ async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Re
     }
     // These commands must work before onboarding and never start a desktop.
     match cli.command.take() {
+        Some(Command::Record {
+            action: RecordAction::Storage,
+        }) => {
+            let (_, app) = management_app_config(&cli)?;
+            let usage = recording::storage::storage_usage(&app.recording)?;
+            print_result_localized(&usage, cli.json, cli.hud_options(&app).locale)?;
+            return Ok(());
+        }
         Some(Command::Credential(action)) => {
             let store = EnvFileStore::new(
                 default_config_dir()
@@ -1279,7 +1287,9 @@ async fn execute(mut cli: Cli, bootstrap: &mut Bootstrap, stderr: &Stderr) -> Re
                     ipc.request(IpcRequest::Shutdown).await
                 }
                 Some(Command::Session(action)) => dispatch_session(&ipc, action).await,
-                Some(Command::Record { action }) => match dispatch_record(&ipc, action).await {
+                Some(Command::Record {
+                    action: RecordAction::Live(action),
+                }) => match dispatch_record(&ipc, action).await {
                     Ok(IpcResponse::Error { code, message }) => {
                         return record_error(&cli, &code, &message);
                     }

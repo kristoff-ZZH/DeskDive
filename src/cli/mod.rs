@@ -132,7 +132,7 @@ pub enum Command {
         after_help = examples!("record start", "record status --json", "record stop"))]
     Record {
         #[command(subcommand)]
-        action: RecordCommand,
+        action: RecordAction,
     },
     /// Register DeskDive with a host.
     Connect {
@@ -421,6 +421,13 @@ pub enum SessionCommand {
     Stop,
 }
 #[derive(Subcommand)]
+pub enum RecordAction {
+    #[command(flatten)]
+    Live(RecordCommand),
+    #[command(about = I18nCatalog::detect().text(MsgKey::RecStorage))]
+    Storage,
+}
+#[derive(Subcommand)]
 pub enum RecordCommand {
     #[command(about = I18nCatalog::detect().text(MsgKey::RecStart))]
     Start,
@@ -533,6 +540,8 @@ fn field_label(parent: &str, key: &str) -> Option<MsgKey> {
         "entries" => CliLabelEntries,
         "route" | "active_route" => CliLabelRoute,
         "recording" => CliLabelRecording,
+        "recording_count" => RecCount,
+        "total_bytes" => RecBytes,
         "elapsed_secs" => CliLabelElapsed,
         "last_file" => CliLabelFile,
         "output_dir" => CliLabelDirectory,
