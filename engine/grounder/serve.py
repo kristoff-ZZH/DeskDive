@@ -109,6 +109,16 @@ def finite_coordinate(value):
     return type(value) is int or (isinstance(value, float) and math.isfinite(value))
 
 
+def can_tag_norm1000(x, y):
+    if not (finite_coordinate(x) and finite_coordinate(y)):
+        return False
+    # Leave fractional unit pairs untagged so the Rust client can apply its
+    # configured space or its normalized fallback. Integers still use norm1000.
+    if 0 <= x <= 1 and 0 <= y <= 1:
+        return x in (0, 1) and y in (0, 1)
+    return True
+
+
 def normalize_answer(messages, answer: str) -> str:
     content = next((m["content"] for m in reversed(messages) if m["role"] == "user"), [])
     text = content if isinstance(content, str) else "\n".join(
@@ -130,12 +140,12 @@ def normalize_answer(messages, answer: str) -> str:
         if not all(
             isinstance(item, dict) and item.keys() == {"label", "x", "y"}
             and isinstance(item["label"], str) and item["label"].strip()
-            and finite_coordinate(item["x"]) and finite_coordinate(item["y"])
+            and can_tag_norm1000(item["x"], item["y"])
             for item in candidates
         ):
             return answer
         return json.dumps({"candidates": candidates, "space": "norm1000"}, separators=(",", ":"))
-    if point.keys() != {"x", "y"} or not all(map(finite_coordinate, point.values())):
+    if point.keys() != {"x", "y"} or not can_tag_norm1000(point["x"], point["y"]):
         return answer
     return json.dumps({"x": point["x"], "y": point["y"], "space": "norm1000"}, separators=(",", ":"))
 

@@ -143,6 +143,21 @@ def test_only_verified_chat_end_token_stops_generation(token_id, listed, added_s
 def test_normalize_bare_integer_point():
     messages = [{"role": "user", "content": GROUNDING_PROMPT}]
     assert normalize_answer(messages, '{"x":30,"y":100}') == '{"x":30,"y":100,"space":"norm1000"}'
+    assert normalize_answer(messages, '{"x":1,"y":1}') == '{"x":1,"y":1,"space":"norm1000"}'
+
+
+@pytest.mark.parametrize("answer", [
+    '{"x":0.5,"y":0.5}',
+    '{"x":1,"y":0.25}',
+    '{"candidates":[{"label":"Close","x":0.75,"y":0}]}',
+    '{"candidates":[{"label":"A","x":500,"y":800},{"label":"B","x":0.5,"y":0.8}]}',
+])
+def test_completions_leave_fractional_unit_points_for_the_client(answer):
+    app = create_app("test/model", lambda *_: answer, dict)
+    body = request(url())
+    body["messages"][-1]["content"][0]["text"] = GROUNDING_PROMPT
+    response = send(app, "POST", "/v1/chat/completions", json=body)
+    assert response.json()["choices"][0]["message"]["content"] == answer
 
 
 def test_completions_tag_bare_grounding_point_without_rescaling():
