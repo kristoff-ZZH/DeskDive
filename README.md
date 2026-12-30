@@ -148,6 +148,7 @@ DeskDive keeps safety checks outside the model. Every request from the UI, CLI, 
 | --- | --- | --- |
 | `deskdive self-check` | Nothing (strictly offline local checks) | Local machine |
 | `doctor` / `doctor --auth` | Unauth probes / auth HTTP catalog + WS handshakes (no media) | Configured endpoints |
+| [`provider test-vision <name>`](docs/cli-and-tui.md#check-image-recognition) | One generated two-color image and prompt. Charges may apply. | Active OpenAI-compatible Chat Brain |
 | Local `Ollama` on `127.0.0.1` | Nothing leaves device (LAN hosts DO leave device) | Loopback `127.0.0.1` |
 | Cloud HTTP / Realtime APIs | HUD-excluded frames, prompts, optional mic audio | Configured provider URL |
 

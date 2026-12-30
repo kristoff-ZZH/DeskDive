@@ -1,4 +1,6 @@
 //! Local checks, direct public probes and opt-in routed model diagnostics.
+pub(crate) mod vision;
+
 use crate::{
     desktop::DesktopBackend,
     overlay::{Overlay, OverlayError},

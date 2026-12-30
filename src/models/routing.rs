@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, env, fs, path::Path, sync::Arc, time::Duration}
 use futures::{FutureExt, future::BoxFuture};
 use url::Url;
 
-pub(crate) use super::brain::transport::Transport;
+pub(crate) use super::brain::transport::{Transport, disable_thinking};
 use super::{
     Brain, BrainEvent, BrainInput, BrainPlan, Check, Ctx, Decider, DecisionPlan, EnginePresetId,
     Input, LocalDecider, ModelBundle, ModelCapabilities, ModelError, MotorPlan, NoopDecider,

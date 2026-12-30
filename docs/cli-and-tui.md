@@ -31,7 +31,7 @@ Most commands accept `--json` for machine-readable output (always English), plus
 | **Console & interactive** | `deskdive ui`<br>`deskdive run [--prompt TEXT] [--text-only] [--headless] [--task-kind KIND] [--dev] [--transcript]` | Open the terminal console or start a direct voice/text session. `--dev` writes redacted model diagnostics to `stderr`. Both diagnostic flags require a standalone session and conflict with `--json`. |
 | **Daemon, session & recording** | `deskdive daemon start\|stop\|status\|run\|logs`<br>`deskdive session status\|pause\|resume\|stop\|reset`<br>`deskdive record start\|status\|stop` | Manage the single-writer background service, read bounded rotated operational logs (`daemon logs`), inspect or control the live session (including `confirmation_unavailable`, `hold`, `frame_tap`, `hud_visible`, and `error_pause` fields), or toggle default-off local screen recording. |
 | **Events** | `deskdive events --jsonl [--after N]` | Read a one-shot cursor batch of Schema `1` read-only `SessionFact` JSON lines from the daemon ring buffer after sequence `N` (requires `[session_events] enabled = true`). |
-| **Config & models** | `deskdive config show\|migrate`<br>`deskdive provider list\|add\|edit\|remove\|route\|test`<br>`deskdive credential list\|set\|remove` | Inspect/migrate `deskdive.toml`, wire named providers to roles, test reachability without leaking secrets, and store keys privately via stdin. |
+| **Config & models** | `deskdive config show\|migrate`<br>`deskdive provider list\|add\|edit\|remove\|route\|test\|test-vision`<br>`deskdive credential list\|set\|remove` | Inspect/migrate `deskdive.toml`, wire named providers to roles, test reachability or image recognition, and store keys privately via stdin. |
 | **Host integration & MCP** | `deskdive connect <claude-code\|codex\|opencode\|cursor\|antigravity\|github-copilot>`<br>`deskdive disconnect <host>`<br>`deskdive mcp [--headless] [--print-config]` | Register or remove DeskDive in coding agent configs, or serve the 6 desktop tools over JSON-RPC stdio. For DeepSeek Harness, use the [manual DSH recipes](#dsh-official-manual-recipes). |
 | **Memory & diagnostics** | `deskdive memory list\|add\|forget\|edit\|reload`<br>`deskdive self-check`<br>`deskdive doctor [--all-routes] [--auth]` | Manage private persistent memory, verify local capture/HUD/input monitoring, and check environment health. |
 | **Local audio** | `deskdive doctor --list-microphones`<br>`deskdive doctor --test-microphone [DEVICE]` | List input IDs or measure the selected input locally. |
@@ -60,6 +60,22 @@ By default, `deskdive doctor` checks active endpoints directly without sending c
 On Linux, `Input injection` reports the raw backend capability. Check `Supervised actions` for live input monitoring, capture and a verified takeover bound of at most 100 ms. A successful injection probe alone cannot authorize control.
 
 The report separates reachability, HTTP or realtime authentication, catalog availability and model capability. A catalog listing shows that the provider advertises the model. Realtime session acceptance requires a protocol acknowledgement. JSON uses stable English names including `realtime_auth`.
+
+### Check image recognition
+
+**This check can incur a charge.** Run `deskdive provider test-vision <name> --json` with the name of your active Brain provider. The check supports OpenAI-compatible Chat Completions. It uses the Brain model override, credentials, headers and proxy settings. Each invocation uses a fresh session meter with your configured limit.
+
+The command sends one generated image and asks for its two colors in left-to-right order. It never captures the desktop or runs tools. To check connectivity without inference or credentials, use `deskdive provider test <name>`.
+
+Read the `status` field. A completed check can report any of these results.
+
+| Status | Meaning |
+| --- | --- |
+| `matched` | The reply named both colors in order on this image. |
+| `mismatch` | The text differed from the expected two words. A different answer format can also cause a mismatch. |
+| `unsupported` | The Brain is disabled or uses another protocol. No request was sent. |
+| `rejected` | The endpoint returned a non-success HTTP status. See `http_status`. |
+| `timeout`, `transport_error`, `invalid_response` | The request timed out, the connection failed, or the reply lacked usable text. |
 
 ### Host config BOM handling (`deskdive connect`)
 

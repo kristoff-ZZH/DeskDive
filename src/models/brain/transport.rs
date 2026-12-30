@@ -48,7 +48,7 @@ pub(in crate::models) fn ollama_endpoint(base: &str) -> String {
     format!("{}/api/chat", base.strip_suffix("/api").unwrap_or(base))
 }
 
-pub(in crate::models) fn disable_thinking(profile: &super::ProfileConfig) -> bool {
+pub(crate) fn disable_thinking(profile: &super::ProfileConfig) -> bool {
     let is_official_openai = profile
         .endpoint_url()
         .is_ok_and(|s| Url::parse(s).is_ok_and(|url| url.host_str() == Some("api.openai.com")));
@@ -416,12 +416,12 @@ impl Transport {
         request
     }
 
-    pub(crate) fn catalog_request(
+    pub(crate) fn diagnostic(
         url: &Url,
         key: Option<&str>,
         adapter: &str,
         headers: &PublicHttpHeaders,
-    ) -> Result<RequestBuilder, ModelError> {
+    ) -> Result<Self, ModelError> {
         http_proxied(url)?;
         let header = match adapter {
             "anthropic" => "x-api-key",
@@ -435,6 +435,16 @@ impl Transport {
             Client::builder().retry(reqwest::retry::never()),
         )?;
         transport.public_http_headers.clone_from(headers);
+        Ok(transport)
+    }
+
+    pub(crate) fn catalog_request(
+        url: &Url,
+        key: Option<&str>,
+        adapter: &str,
+        headers: &PublicHttpHeaders,
+    ) -> Result<RequestBuilder, ModelError> {
+        let transport = Self::diagnostic(url, key, adapter, headers)?;
         let mut request = transport.with_headers(transport.client.get(url.clone()));
         if adapter == "anthropic" {
             request = request.header("anthropic-version", "2023-06-01");

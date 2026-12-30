@@ -372,6 +372,14 @@ pub async fn dispatch_provider(path: &Path, action: ProviderCommand) -> Result<V
                 None => RoleRoute::Named(provider),
             },
         },
+        TestVision { name } => {
+            let app = AppConfig::from_file(path)?;
+            let root = crate::config::default_config_dir()
+                .ok_or_else(|| ModelError::Config("Home directory unavailable".into()))?;
+            let store = EnvFileStore::new(root.join("env"));
+            let result = diagnostics::vision::probe(&app, &name, &store).await?;
+            return to_value(result).map_err(|e| ModelError::Config(e.to_string()));
+        }
         Test { name, role } => {
             use crate::config::{ProbeStage, ProbeStatus, ProviderProbeResult};
             use crate::diagnostics::ProbeFailure;

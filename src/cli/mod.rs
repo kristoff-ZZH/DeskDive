@@ -372,6 +372,10 @@ pub enum ProviderCommand {
         #[arg(long, value_parser = ["speech", "brain", "decide", "motor", "verify"])]
         role: Option<String>,
     },
+    /// Send a synthetic image to the active OpenAI Chat Brain. This may incur a charge.
+    TestVision {
+        name: String,
+    },
 }
 
 #[derive(Subcommand)]

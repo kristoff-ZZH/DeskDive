@@ -2745,6 +2745,150 @@ fn qwen_probe_uses_the_selected_regional_workspace_and_model() {
 }
 
 #[tokio::test]
+async fn provider_test_vision_checks_the_image_on_the_active_brain_route() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("vision.toml");
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = listener.local_addr().unwrap();
+    let config = format!(
+        r#"
+        version=1
+        [routing]
+        brain={{provider="shared", model="vision-override"}}
+        [providers.shared]
+        kind="openai-compat"
+        model="unused"
+        endpoint="http://{endpoint}/v1/chat/completions"
+        api_key_env="DESKDIVE_TEST_CARD"
+        http_headers={{x-project="vision"}}
+        timeout_secs=1
+        "#
+    );
+    std::fs::write(&path, &config).unwrap();
+    let run = |name: &str| {
+        let mut cmd = tokio::process::Command::new(env!("CARGO_BIN_EXE_deskdive"));
+        cmd.env("HOME", home.path())
+            .env("USERPROFILE", home.path())
+            .env("NO_PROXY", "127.0.0.1")
+            .env("DESKDIVE_TEST_CARD", "private-fixture")
+            .args(["provider", "test-vision", name, "--json", "--config"])
+            .arg(&path)
+            .kill_on_drop(true);
+        async move { cmd.output().await.unwrap() }
+    };
+
+    for outcome in [
+        "matched",
+        "mismatch",
+        "rejected",
+        "invalid_response",
+        "empty",
+        "timeout",
+    ] {
+        let serve = async {
+            let (mut socket, headers, bytes) = read_request(&listener, "chat/completions").await;
+            assert!(headers.contains("authorization: Bearer private-fixture"));
+            assert_project(&headers, "vision");
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(body["model"], "vision-override");
+            assert_eq!(body["chat_template_kwargs"]["enable_thinking"], false);
+            assert!(body.get("tools").is_none());
+            assert_eq!(body["messages"].as_array().unwrap().len(), 1);
+            let data = body["messages"][0]["content"][1]["image_url"]["url"]
+                .as_str()
+                .unwrap()
+                .strip_prefix("data:image/png;base64,")
+                .unwrap();
+            let card = image::load_from_memory(&STANDARD.decode(data).unwrap())
+                .unwrap()
+                .to_rgb8();
+            let color = |x| match card.get_pixel(x, card.height() / 2).0 {
+                [255, 0, 0] => "red",
+                [0, 255, 0] => "green",
+                [0, 0, 255] => "blue",
+                [255, 255, 0] => "yellow",
+                [0, 0, 0] => "black",
+                [255, 255, 255] => "white",
+                rgb => panic!("unexpected test color {rgb:?}"),
+            };
+            let (left, right) = (color(0), color(card.width() - 1));
+            assert_ne!(left, right);
+            match outcome {
+                "rejected" => {
+                    socket
+                        .write_all(
+                            b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\nprivate-fixture",
+                        )
+                        .await
+                        .unwrap();
+                }
+                "invalid_response" => respond(socket, "application/json", "private-fixture").await,
+                "empty" => {
+                    respond(
+                        socket,
+                        "application/json",
+                        r#"{"choices":[{"message":{"content":" "},"finish_reason":"length"}]}"#,
+                    )
+                    .await
+                }
+                "timeout" => {
+                    let _ = socket.read_u8().await;
+                }
+                _ => {
+                    let answer = if outcome == "matched" {
+                        format!("{left}, {right}.")
+                    } else {
+                        format!("{right} {left}")
+                    };
+                    let reply = serde_json::json!({"choices":[{"message":{"content":answer}}]});
+                    respond(socket, "application/json", &reply.to_string()).await;
+                }
+            }
+        };
+        let (out, ()) = tokio::time::timeout(Duration::from_secs(10), async {
+            tokio::join!(run("shared"), serve)
+        })
+        .await
+        .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(
+            result["status"],
+            if outcome == "empty" {
+                "invalid_response"
+            } else {
+                outcome
+            }
+        );
+        if outcome == "rejected" {
+            assert_eq!(result["http_status"], 400);
+        }
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("private-fixture"));
+        assert!(!result.to_string().contains("private-fixture"));
+    }
+    assert!(!run("inactive").await.status.success());
+    std::fs::write(
+        &path,
+        format!("{config}\n[control]\nmax_session_micro_usd=0"),
+    )
+    .unwrap();
+    assert!(!run("shared").await.status.success());
+    std::fs::write(&path, config.replace("openai-compat", "openai-responses")).unwrap();
+    let unsupported = run("shared").await;
+    assert_eq!(
+        serde_json::from_slice::<Value>(&unsupported.stdout).unwrap()["status"],
+        "unsupported"
+    );
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), listener.accept())
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
 async fn doctor_auth_attempts_each_realtime_route_once_and_never_prints_credentials() {
     for (adapter, success) in [
         ("qwen-omni-realtime", true),
